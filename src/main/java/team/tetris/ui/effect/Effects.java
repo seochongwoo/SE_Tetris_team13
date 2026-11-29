@@ -170,6 +170,14 @@ public final class Effects {
         addShake(0.12f);
     }
 
+    /** 보드 위에 큰 글자를 띄운다 (수호자의 특수 능력 이름 등). */
+    public void announce(BoardGeometry geometry, String text, Color color) {
+        popups.add(new Popup(Objects.requireNonNull(text, "text"), geometry.middleX(),
+                geometry.innerTop() + geometry.innerHeight() * 0.3f, 1.8f, geometry.innerWidth() - 2,
+                Objects.requireNonNull(color, "color"), false, 0));
+        addShake(0.2f);
+    }
+
     // ---- 효과 만들기 ----
 
     private void shatter(BoardGeometry geometry, List<Burst> removed, List<Integer> rowsCleared) {

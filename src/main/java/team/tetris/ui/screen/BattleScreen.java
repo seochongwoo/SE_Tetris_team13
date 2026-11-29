@@ -15,6 +15,9 @@ import team.tetris.application.battle.BattleSession;
 import team.tetris.application.battle.BattleSnapshot;
 import team.tetris.application.battle.BattleStatus;
 import team.tetris.application.battle.ComputerPlayer;
+import team.tetris.application.battle.GuardianRun;
+import team.tetris.application.battle.GuardianStage;
+import team.tetris.application.battle.LocalBattleSession;
 import team.tetris.application.battle.StartedBattle;
 import team.tetris.application.model.Settings;
 import team.tetris.ui.ScreenRouter;
@@ -49,6 +52,9 @@ import team.tetris.ui.render.palette.ColorPalette;
  *   <li>컴퓨터 대전(도전 과제 CH-1)이면 사람이 고른 쪽(1P 또는 2P)의 반대쪽을 {@link ComputerPlayer}가
  *       정해진 간격마다 키 하나씩 넣어 조작한다. 사람은 고른 쪽의 대전 키를 쓰고, 컴퓨터 쪽 키는 무시한다.
  *       기권 항목은 사람 하나만 둔다.</li>
+ *   <li>「대성당 수호자 도전」이면 사람은 1P, 오른쪽은 그 단계의 수호자다. 맨 위에 단계를 보여 주고, 결과 메뉴는
+ *       이기면 다음 수호자로, 지면 같은 수호자에게 다시 도전한다. 마지막 수호자는 정해진 간격마다 심판의 종을
+ *       울려 사람에게 공격 줄 1줄을 보낸다. 실제로 진행한 시간만 도전 기록에 더한다.</li>
  * </ul>
  */
 public final class BattleScreen implements Screen {
@@ -58,6 +64,11 @@ public final class BattleScreen implements Screen {
     static final List<String> PAUSE_ITEMS = List.of("재개", "1P 기권", "2P 기권", "그만두고 메뉴로", "프로그램 종료");
     static final List<String> COMPUTER_PAUSE_ITEMS = List.of("재개", "기권", "그만두고 메뉴로", "프로그램 종료");
     static final List<String> RESULT_ITEMS = List.of("다시 대전", "메뉴로", "프로그램 종료");
+    static final List<String> GUARDIAN_WIN_ITEMS = List.of("다음 수호자", "메뉴로");
+    static final List<String> GUARDIAN_CLEAR_ITEMS = List.of("클리어 화면", "메뉴로");
+    static final List<String> GUARDIAN_LOSE_ITEMS = List.of("다시 도전", "메뉴로");
+    static final String BELL = "심판의 종!";
+    private static final java.awt.Color BELL_COLOR = new java.awt.Color(255, 200, 90);
     private static final int RESUME_ITEM = 0;
     private static final int FORFEIT_ONE_ITEM = 1;
     private static final int FORFEIT_TWO_ITEM = 2;
@@ -90,6 +101,13 @@ public final class BattleScreen implements Screen {
     private final long computerIntervalNanos;
     /** 컴퓨터가 마지막으로 키를 누른 뒤 흐른 진행 시간. 정지 중에는 흐르지 않는다. */
     private long computerClockNanos;
+    /** 수호자 도전의 진행 상황. 수호자 도전이 아니면 null. */
+    private final GuardianRun run;
+    /** 이 대전의 수호자. 이기면 진행 상황은 다음 단계로 넘어가므로 화면은 처음 수호자를 따로 기억한다. */
+    private final GuardianStage guardian;
+    /** 수호자가 마지막으로 특수 능력을 쓴 뒤 흐른 진행 시간. */
+    private long skillClockNanos;
+    private final java.util.Random bellHoles = new java.util.Random(GameScreen.EFFECT_SEED);
 
     public BattleScreen(ScreenRouter router, StartedBattle started) {
         this(router, started, (BattlePlayer) null);
@@ -105,18 +123,38 @@ public final class BattleScreen implements Screen {
     }
 
     BattleScreen(ScreenRouter router, StartedBattle started, RepeatController repeats, BattlePlayer computerSide) {
+        this(router, started, repeats, computerSide, null);
+    }
+
+    /** 「대성당 수호자 도전」의 지금 단계. 사람은 1P, 수호자는 2P(오른쪽)다. */
+    public BattleScreen(ScreenRouter router, StartedBattle started, GuardianRun run) {
+        this(router, started, new RepeatController(), BattlePlayer.TWO, Objects.requireNonNull(run, "run"));
+    }
+
+    private BattleScreen(ScreenRouter router, StartedBattle started, RepeatController repeats,
+                         BattlePlayer computerSide, GuardianRun run) {
         this.router = Objects.requireNonNull(router, "router");
         this.session = started.session();
         Settings settings = started.settings().value();
         this.keys = BattleKeys.from(settings);
         this.repeats = repeats;
         this.palette = ColorPalette.of(settings.colorBlindMode());
+        this.run = run;
         this.computerSide = computerSide;
-        this.computer = computerSide != null ? ComputerPlayer.forDifficulty(session.snapshot().difficulty()) : null;
-        this.computerIntervalNanos = ComputerPlayer.intervalNanos(session.snapshot().difficulty());
-        this.renderer = new BattleRenderer(palette, keys, computerSide, computerSide != null
-                ? "컴퓨터가 " + seconds(computerIntervalNanos) + "초마다 "
-                        + (computer.looksAhead() ? "누르고 NEXT까지 봄" : "키를 누릅니다") : null);
+        GuardianStage stage = run == null ? null : run.stage();
+        this.guardian = stage;
+        this.computer = stage != null ? stage.computer()
+                : computerSide != null ? ComputerPlayer.forDifficulty(session.snapshot().difficulty()) : null;
+        this.computerIntervalNanos = stage != null ? stage.intervalNanos()
+                : ComputerPlayer.intervalNanos(session.snapshot().difficulty());
+        String note = stage != null ? stage.name() + " · " + seconds(computerIntervalNanos) + "초마다 입력"
+                : "컴퓨터가 " + seconds(computerIntervalNanos) + "초마다 "
+                        + (computer != null && computer.looksAhead() ? "누르고 NEXT까지 봄" : "키를 누릅니다");
+        this.renderer = new BattleRenderer(palette, keys, computerSide, computerSide != null ? note : null);
+        if (stage != null) {
+            renderer.setTitle("수호자 도전 " + stage.number() + "/" + run.stages().size() + " · " + stage.name());
+            renderer.setComputerName(stage.shortName());
+        }
         this.settingsWarning = started.settings().error().isPresent()
                 ? "설정을 읽지 못해 기본값으로 진행합니다" : null;
         for (BattlePlayer player : BattlePlayer.values()) {
@@ -185,6 +223,24 @@ public final class BattleScreen implements Screen {
     /** 컴퓨터가 조작하는 쪽. 두 사람이 하면 empty. */
     public Optional<BattlePlayer> computerSide() {
         return Optional.ofNullable(computerSide);
+    }
+
+    /** 수호자 도전의 진행 상황. 수호자 도전이 아니면 empty. */
+    public Optional<GuardianRun> guardianRun() {
+        return Optional.ofNullable(run);
+    }
+
+    /** 사람이 이겼는가 (수호자 도전 결과용). 무승부는 이긴 것이 아니다. */
+    private boolean humanWon() {
+        return session.result().map(r -> r.winner() == BattlePlayer.ONE).orElse(false);
+    }
+
+    /** 결과 메뉴 항목. 수호자 도전은 이기면 다음 수호자(마지막이면 클리어), 지면 다시 도전. */
+    List<String> resultItems() {
+        if (run == null) {
+            return RESULT_ITEMS;
+        }
+        return humanWon() ? (run.cleared() ? GUARDIAN_CLEAR_ITEMS : GUARDIAN_WIN_ITEMS) : GUARDIAN_LOSE_ITEMS;
     }
 
     /** 일시정지 메뉴 항목. 컴퓨터 대전에서는 기권할 사람이 하나뿐이다. */
@@ -275,13 +331,27 @@ public final class BattleScreen implements Screen {
             return;
         }
         if (isSelectKey(key)) {
+            if (run != null) {
+                chooseGuardianResult();
+                return;
+            }
             switch (cursor) {
                 case REMATCH_ITEM -> leave(this::rematch);
                 case MENU_ITEM -> leave(router::showMenu);
                 default -> leave(router::exit);
             }
         } else {
-            moveCursor(key, RESULT_ITEMS.size());
+            moveCursor(key, resultItems().size());
+        }
+    }
+
+    private void chooseGuardianResult() {
+        if (cursor != 0) {
+            leave(router::showMenu);
+        } else if (humanWon()) {
+            leave(() -> router.showGuardianStage(run));
+        } else {
+            leave(() -> router.startGuardianStage(run));
         }
     }
 
@@ -373,6 +443,10 @@ public final class BattleScreen implements Screen {
                         .ifPresent(binding -> pending.add(new Input(binding.player(), binding.command())));
             }
             pressComputerKey(now, elapsedNanos);
+            if (run != null) {
+                run.addPlayTime(elapsedNanos);
+                ringBell(elapsedNanos);
+            }
             for (BattlePlayer player : BattlePlayer.values()) {
                 if (now.of(player).lineClearAnimation() == null) {
                     // 연출 중에 보관한 조작을 이번 프레임의 새 입력보다 먼저 전달한다.
@@ -403,6 +477,32 @@ public final class BattleScreen implements Screen {
         computerClockNanos = 0;
         computer.nextCommand(now.of(computerSide).engine())
                 .ifPresent(command -> pending.add(new Input(computerSide, command)));
+    }
+
+    /**
+     * 마지막 수호자의 심판의 종: 정해진 시간마다 사람에게 빈칸 하나가 있는 공격 줄 1줄을 보낸다. 보통 공격과 같은
+     * 받을 줄 대기열에 들어가므로 10줄 제한을 따르고, 공격 구슬도 수호자 보드에서 날아간다.
+     */
+    private void ringBell(long elapsedNanos) {
+        long every = guardian.skillNanos();
+        if (every == 0 || !(session instanceof LocalBattleSession local)) {
+            return;
+        }
+        skillClockNanos += elapsedNanos;
+        if (skillClockNanos < every) {
+            return;
+        }
+        skillClockNanos -= every;
+        int width = session.snapshot().of(BattlePlayer.ONE).engine().board()[0].length;
+        int hole = bellHoles.nextInt(width);
+        List<team.tetris.core.Cell> line = new java.util.ArrayList<>();
+        for (int x = 0; x < width; x++) {
+            line.add(x == hole ? team.tetris.core.Cell.EMPTY
+                    : team.tetris.core.Cell.occupiedBy(team.tetris.core.AttackBlock.INSTANCE));
+        }
+        if (local.addAttack(BattlePlayer.ONE, List.of(line))) {
+            effects.announce(geometryOf(BattlePlayer.TWO), BELL, BELL_COLOR);
+        }
     }
 
     /** 큐에 쌓인 입력을 순서대로 전달한다. 결과가 나오면 남은 입력은 버린다. */
@@ -439,6 +539,10 @@ public final class BattleScreen implements Screen {
     private void showResult(long elapsedNanos) {
         if (!resultSeen) {
             resultSeen = true;
+            if (run != null && humanWon()) {
+                // 이긴 순간 기록한다. 결과 메뉴에서 "메뉴로"를 골라도 다음에 이어서 다음 수호자부터 한다.
+                run.win();
+            }
             clearPendingInput();
             router.ignoreHeldKeys();
             cursor = REMATCH_ITEM;
@@ -461,9 +565,12 @@ public final class BattleScreen implements Screen {
         if (result.isPresent()) {
             frame.shade();
             drawOutcomeTags(frame, result.get());
-            drawMenu(frame, resultTitle(result.get(), renderer.nameOf(BattlePlayer.ONE), renderer.nameOf(BattlePlayer.TWO)),
+            String title = run == null
+                    ? resultTitle(result.get(), renderer.nameOf(BattlePlayer.ONE), renderer.nameOf(BattlePlayer.TWO))
+                    : !humanWon() ? "도전 실패" : run.cleared() ? "대성당을 지켜냈습니다!" : guardian.name() + " 격파!";
+            drawMenu(frame, title,
                     scoreLine(result.get(), renderer.nameOf(BattlePlayer.ONE), renderer.nameOf(BattlePlayer.TWO)),
-                    RESULT_ITEMS);
+                    resultItems());
         } else if (snapshot.status() == BattleStatus.PAUSED) {
             frame.shade();
             drawMenu(frame, "일시정지", null, pauseItems());

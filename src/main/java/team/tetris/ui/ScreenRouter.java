@@ -159,6 +159,39 @@ public final class ScreenRouter {
                 new MenuItem("뒤로", this::showMenu));
     }
 
+    /**
+     * 진행 중인 「대성당 수호자 도전」. 메뉴로 나갔다 와도 이어서 하도록 프로그램이 실행되는 동안 기억한다.
+     * 아직 시작하지 않았거나 클리어했으면 null.
+     */
+    private team.tetris.application.battle.GuardianRun guardianRun;
+
+    /** 수호자 도전 메뉴: 진행 중이던 도전이 있으면 그 관문부터, 없거나 클리어했으면 처음부터. */
+    public void showGuardianChallenge() {
+        if (guardianRun == null || guardianRun.cleared()) {
+            guardianRun = new team.tetris.application.battle.GuardianRun();
+        }
+        showGuardianStage(guardianRun);
+    }
+
+    /** 진행 상황을 버리고 첫 수호자부터 다시 시작한다. */
+    public void restartGuardianChallenge() {
+        guardianRun = null;
+        showGuardianChallenge();
+    }
+
+    /** 수호자 도전의 지금 단계 소개 화면 (다 이겼으면 클리어 화면). */
+    public void showGuardianStage(team.tetris.application.battle.GuardianRun run) {
+        guardianRun = run;
+        show(new team.tetris.ui.screen.GuardianScreen(this, run));
+    }
+
+    /** 지금 단계의 수호자와 대전을 시작한다. 사람은 1P, 수호자는 2P. 결과는 스코어보드에 남기지 않는다. */
+    public void startGuardianStage(team.tetris.application.battle.GuardianRun run) {
+        run.start();
+        show(new BattleScreen(this, application.newLocalBattle(run.stage().mode(), null), run));
+        debugSetupHistory.clear();
+    }
+
     /** 대전 시작 카운트다운 길이. 0이면 카운트다운 없이 바로 시작한다 (테스트). */
     private long battleCountdownNanos = team.tetris.ui.effect.Countdown.DEFAULT_NANOS;
 
@@ -173,11 +206,12 @@ public final class ScreenRouter {
         battleCountdownNanos = nanos;
     }
 
-    /** 컴퓨터 대전의 모드 선택: 일반 / 아이템. 고른 뒤 내가 할 쪽(1P·2P)을 고른다. */
+    /** 컴퓨터 대전의 모드 선택: 일반 / 아이템 (고른 뒤 내가 할 쪽을 고른다), 수호자 다섯과 차례로 겨루는 수호자 도전. */
     public List<MenuItem> computerModeItems() {
         return List.of(
                 new MenuItem("일반 대전", () -> showComputerSides(GameMode.NORMAL)),
                 new MenuItem("아이템 대전", () -> showComputerSides(GameMode.ITEM)),
+                new MenuItem("수호자 도전", this::showGuardianChallenge),
                 new MenuItem("뒤로", this::showBattleModes));
     }
 

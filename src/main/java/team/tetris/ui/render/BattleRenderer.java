@@ -66,6 +66,20 @@ public final class BattleRenderer {
     }
 
     public static final String COMPUTER_LABEL = "컴퓨터";
+    /** 맨 위 왼쪽 제목. null이면 "대전 · 모드 / 난이도". */
+    private String title;
+    /** 컴퓨터 쪽 이름. null이면 "{@value #COMPUTER_LABEL}". */
+    private String computerName;
+
+    /** 맨 위 제목을 바꾼다 (수호자 도전의 단계 표시). */
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    /** 컴퓨터 쪽 이름을 바꾼다 (수호자 이름). */
+    public void setComputerName(String name) {
+        this.computerName = name;
+    }
 
     /** player 영역의 왼쪽 열 (보드 테두리의 왼쪽 열). */
     public static int leftOf(BattlePlayer player) {
@@ -100,7 +114,8 @@ public final class BattleRenderer {
     private void drawHeader(TextFrame frame, BattleSnapshot snapshot) {
         BattleTimer timer = snapshot.timer();
         String mode = timer != null ? "시간제한" : snapshot.mode() == GameMode.ITEM ? "아이템" : "일반";
-        frame.put(ONE_LEFT, 0, "대전 · " + mode + " / " + DisplayNames.of(snapshot.difficulty()), palette.accentStyle());
+        frame.put(ONE_LEFT, 0, title != null ? title : "대전 · " + mode + " / " + DisplayNames.of(snapshot.difficulty()),
+                palette.accentStyle());
         if (timer != null) {
             // 남은 시간은 가운데. 마지막 10초는 경고색으로 바꾼다.
             frame.putCentered(0, "남은 시간 " + clock(timer.remainingSeconds()),
@@ -193,7 +208,7 @@ public final class BattleRenderer {
 
     /** 화면에 쓰는 플레이어 이름. 컴퓨터가 조작하는 쪽은 "컴퓨터". */
     public String nameOf(BattlePlayer player) {
-        return player == computerSide ? COMPUTER_LABEL : label(player);
+        return player == computerSide ? (computerName != null ? computerName : COMPUTER_LABEL) : label(player);
     }
 
     static String label(BattlePlayer player) {

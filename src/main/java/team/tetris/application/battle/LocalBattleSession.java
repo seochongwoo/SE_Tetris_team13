@@ -168,6 +168,20 @@ public final class LocalBattleSession implements BattleSession {
         }
     }
 
+    /**
+     * 대전 규칙 밖에서 정한 공격 줄을 receiver의 받을 줄에 넣는다 (수호자 도전의 특수 능력). 보통 공격과 같은
+     * 대기열을 쓰므로 10줄 제한도 같다. 진행 중이 아니면(정지·끝남) 넣지 않고 false.
+     */
+    public boolean addAttack(BattlePlayer receiver, List<List<Cell>> lines) {
+        Objects.requireNonNull(receiver, "receiver");
+        Objects.requireNonNull(lines, "lines");
+        if (status != BattleStatus.RUNNING || result != null || lines.isEmpty()) {
+            return false;
+        }
+        incoming.get(receiver).add(lines);
+        return true;
+    }
+
     /** 시간 종료: 점수가 높은 쪽이 이기고 같으면 무승부 (R3-05, 안건 ⑫). */
     private void finishByScore() {
         long one = scoreOf(BattlePlayer.ONE);
