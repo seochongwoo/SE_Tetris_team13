@@ -272,6 +272,88 @@ class GuardianChallengeTest {
     }
 
     @Test
+    void leavingForTheMenuKeepsTheProgressUntilTheProgramCloses() {
+        router.showGuardianChallenge();
+        tap(KeyNames.ENTER);
+        beatGuardian();
+        tap(KeyNames.DOWN);
+        tap(KeyNames.ENTER); // 결과 메뉴의 "메뉴로"
+        assertInstanceOf(MenuScreen.class, router.current());
+
+        router.showGuardianChallenge();
+        GuardianRun run = intro().run();
+        assertEquals(1, run.defeated(), "이긴 수호자는 그대로");
+        assertTrue(router.render().text().contains("제 2 관문"));
+        assertTrue(router.render().text().contains("Enter 도전 · R 처음부터 · Esc 메뉴로"));
+
+        // 대전 도중 그만두고 나가도 같은 관문에서 이어 한다.
+        tap(KeyNames.ENTER);
+        tap(battle().keys().pauseKey());
+        tap(KeyNames.DOWN);
+        tap(KeyNames.DOWN);
+        tap(KeyNames.ENTER); // 그만두고 메뉴로
+        assertInstanceOf(MenuScreen.class, router.current());
+        router.showGuardianChallenge();
+        assertEquals(run, intro().run());
+        assertEquals(1, intro().run().defeated());
+        assertEquals(2, intro().run().attempts());
+    }
+
+    @Test
+    void rStartsAgainFromTheFirstGuardianOnlyOnceSomethingWasTried() {
+        router.showGuardianChallenge();
+        GuardianRun fresh = intro().run();
+        tap("R");
+        assertEquals(fresh, intro().run(), "아직 도전하지 않았으면 R은 안내만 보여 준다");
+        assertTrue(router.render().text().contains("사용할 수 있는 키: Enter Esc"));
+
+        tap(KeyNames.ENTER);
+        beatGuardian();
+        tap(KeyNames.ENTER); // 다음 수호자 소개
+        assertEquals(1, intro().run().defeated());
+        tap("X");
+        assertTrue(router.render().text().contains("사용할 수 있는 키: Enter R Esc"));
+        tap("R");
+
+        GuardianRun restarted = intro().run();
+        assertTrue(restarted != fresh);
+        assertEquals(0, restarted.defeated());
+        assertEquals(0, restarted.attempts());
+        assertTrue(router.render().text().contains("제 1 관문"));
+        router.showMenu();
+        router.showGuardianChallenge();
+        assertEquals(restarted, intro().run());
+    }
+
+    @Test
+    void afterAClearTheNextChallengeStartsFromTheBeginning() {
+        router.showGuardianChallenge();
+        GuardianRun first = intro().run();
+        for (int i = 0; i < GuardianStage.ALL.size(); i++) {
+            tap(KeyNames.ENTER);
+            beatGuardian();
+            tap(KeyNames.ENTER);
+        }
+        assertTrue(intro().run().cleared());
+        assertFalse(router.render().text().contains("R 처음부터"));
+        tap(KeyNames.ENTER); // 메뉴로
+
+        router.showGuardianChallenge();
+        assertTrue(intro().run() != first);
+        assertEquals(0, intro().run().defeated());
+    }
+
+    @Test
+    void eachProgramRunStartsWithoutProgress() {
+        router.showGuardianChallenge();
+        tap(KeyNames.ENTER);
+        beatGuardian();
+        ScreenRouter another = new TestApplication().router();
+        another.showGuardianChallenge();
+        assertEquals(0, ((GuardianScreen) another.current()).run().defeated());
+    }
+
+    @Test
     void playTimeIsShownAsMinutesAndSeconds() {
         assertEquals("0:00", GuardianScreen.clock(0));
         assertEquals("1:35", GuardianScreen.clock(95_000_000_000L));

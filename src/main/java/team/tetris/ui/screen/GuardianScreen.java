@@ -17,7 +17,8 @@ import team.tetris.ui.render.TextFrame;
  * 도트 초상화({@link GuardianPortraits}), 오른쪽에 이름과 특징을 둔다. 모두 이기면 모든 창에 불이 들어오고 창
  * 아래에 이긴 수호자들이 늘어서며 빛 조각이 반짝인다.
  *
- * <p>Enter로 대전을 시작하고(클리어 화면에서는 메뉴로), Esc로 메뉴로 돌아간다.
+ * <p>Enter로 대전을 시작하고(클리어 화면에서는 메뉴로), Esc로 메뉴로 돌아간다. 진행 상황은 메뉴로 나가도
+ * 남으므로({@link ScreenRouter#showGuardianChallenge}), 한 번이라도 도전했으면 R로 처음부터 다시 할 수 있다.
  */
 public final class GuardianScreen implements Screen {
 
@@ -56,9 +57,16 @@ public final class GuardianScreen implements Screen {
             }
         } else if (KeyNames.ESCAPE.equals(key)) {
             router.showMenu();
+        } else if ("R".equals(key) && canRestart()) {
+            router.restartGuardianChallenge();
         } else {
             wrongKey = true;
         }
+    }
+
+    /** 처음부터 다시 할 것이 있는가: 한 번이라도 도전했고 아직 클리어하지 않았다. */
+    private boolean canRestart() {
+        return !run.cleared() && run.attempts() > 0;
     }
 
     @Override
@@ -80,8 +88,10 @@ public final class GuardianScreen implements Screen {
         } else {
             drawStage(frame, run.stage());
         }
-        String hint = run.cleared() ? "Enter 메뉴로" : "Enter 도전 시작 · Esc 메뉴로";
-        frame.putCentered(22, wrongKey ? "사용할 수 있는 키: Enter Esc" : hint,
+        String hint = run.cleared() ? "Enter 메뉴로"
+                : canRestart() ? "Enter 도전 · R 처음부터 · Esc 메뉴로" : "Enter 도전 시작 · Esc 메뉴로";
+        String keys = canRestart() ? "사용할 수 있는 키: Enter R Esc" : "사용할 수 있는 키: Enter Esc";
+        frame.putCentered(22, wrongKey ? keys : hint,
                 wrongKey ? palette.warningStyle() : palette.dimStyle());
         return frame;
     }

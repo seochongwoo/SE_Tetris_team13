@@ -103,6 +103,8 @@ public final class BattleScreen implements Screen {
     private long computerClockNanos;
     /** 수호자 도전의 진행 상황. 수호자 도전이 아니면 null. */
     private final GuardianRun run;
+    /** 이 대전의 수호자. 이기면 진행 상황은 다음 단계로 넘어가므로 화면은 처음 수호자를 따로 기억한다. */
+    private final GuardianStage guardian;
     /** 수호자가 마지막으로 특수 능력을 쓴 뒤 흐른 진행 시간. */
     private long skillClockNanos;
     private final java.util.Random bellHoles = new java.util.Random(GameScreen.EFFECT_SEED);
@@ -140,6 +142,7 @@ public final class BattleScreen implements Screen {
         this.run = run;
         this.computerSide = computerSide;
         GuardianStage stage = run == null ? null : run.stage();
+        this.guardian = stage;
         this.computer = stage != null ? stage.computer()
                 : computerSide != null ? ComputerPlayer.forDifficulty(session.snapshot().difficulty()) : null;
         this.computerIntervalNanos = stage != null ? stage.intervalNanos()
@@ -237,7 +240,7 @@ public final class BattleScreen implements Screen {
         if (run == null) {
             return RESULT_ITEMS;
         }
-        return humanWon() ? (run.lastStage() ? GUARDIAN_CLEAR_ITEMS : GUARDIAN_WIN_ITEMS) : GUARDIAN_LOSE_ITEMS;
+        return humanWon() ? (run.cleared() ? GUARDIAN_CLEAR_ITEMS : GUARDIAN_WIN_ITEMS) : GUARDIAN_LOSE_ITEMS;
     }
 
     /** 일시정지 메뉴 항목. 컴퓨터 대전에서는 기권할 사람이 하나뿐이다. */
@@ -346,10 +349,7 @@ public final class BattleScreen implements Screen {
         if (cursor != 0) {
             leave(router::showMenu);
         } else if (humanWon()) {
-            leave(() -> {
-                run.win();
-                router.showGuardianStage(run);
-            });
+            leave(() -> router.showGuardianStage(run));
         } else {
             leave(() -> router.startGuardianStage(run));
         }
@@ -484,7 +484,7 @@ public final class BattleScreen implements Screen {
      * 받을 줄 대기열에 들어가므로 10줄 제한을 따르고, 공격 구슬도 수호자 보드에서 날아간다.
      */
     private void ringBell(long elapsedNanos) {
-        long every = run.stage().skillNanos();
+        long every = guardian.skillNanos();
         if (every == 0 || !(session instanceof LocalBattleSession local)) {
             return;
         }
@@ -539,6 +539,10 @@ public final class BattleScreen implements Screen {
     private void showResult(long elapsedNanos) {
         if (!resultSeen) {
             resultSeen = true;
+            if (run != null && humanWon()) {
+                // 이긴 순간 기록한다. 결과 메뉴에서 "메뉴로"를 골라도 다음에 이어서 다음 수호자부터 한다.
+                run.win();
+            }
             clearPendingInput();
             router.ignoreHeldKeys();
             cursor = REMATCH_ITEM;
@@ -563,7 +567,7 @@ public final class BattleScreen implements Screen {
             drawOutcomeTags(frame, result.get());
             String title = run == null
                     ? resultTitle(result.get(), renderer.nameOf(BattlePlayer.ONE), renderer.nameOf(BattlePlayer.TWO))
-                    : !humanWon() ? "도전 실패" : run.lastStage() ? "대성당을 지켜냈습니다!" : run.stage().name() + " 격파!";
+                    : !humanWon() ? "도전 실패" : run.cleared() ? "대성당을 지켜냈습니다!" : guardian.name() + " 격파!";
             drawMenu(frame, title,
                     scoreLine(result.get(), renderer.nameOf(BattlePlayer.ONE), renderer.nameOf(BattlePlayer.TWO)),
                     resultItems());

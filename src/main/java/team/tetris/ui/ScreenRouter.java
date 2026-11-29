@@ -159,13 +159,29 @@ public final class ScreenRouter {
                 new MenuItem("뒤로", this::showMenu));
     }
 
-    /** 「대성당 수호자 도전」을 처음부터 시작한다: 첫 수호자 소개 화면. */
+    /**
+     * 진행 중인 「대성당 수호자 도전」. 메뉴로 나갔다 와도 이어서 하도록 프로그램이 실행되는 동안 기억한다.
+     * 아직 시작하지 않았거나 클리어했으면 null.
+     */
+    private team.tetris.application.battle.GuardianRun guardianRun;
+
+    /** 수호자 도전 메뉴: 진행 중이던 도전이 있으면 그 관문부터, 없거나 클리어했으면 처음부터. */
     public void showGuardianChallenge() {
-        showGuardianStage(new team.tetris.application.battle.GuardianRun());
+        if (guardianRun == null || guardianRun.cleared()) {
+            guardianRun = new team.tetris.application.battle.GuardianRun();
+        }
+        showGuardianStage(guardianRun);
+    }
+
+    /** 진행 상황을 버리고 첫 수호자부터 다시 시작한다. */
+    public void restartGuardianChallenge() {
+        guardianRun = null;
+        showGuardianChallenge();
     }
 
     /** 수호자 도전의 지금 단계 소개 화면 (다 이겼으면 클리어 화면). */
     public void showGuardianStage(team.tetris.application.battle.GuardianRun run) {
+        guardianRun = run;
         show(new team.tetris.ui.screen.GuardianScreen(this, run));
     }
 
