@@ -42,6 +42,7 @@ final class SpritePainter {
                     case Sprite.Rect r -> rect(g, r, cellWidth, cellHeight);
                     case Sprite.Ring r -> ring(g, r, cellWidth, cellHeight);
                     case Sprite.Text t -> text(g, t, cellWidth, cellHeight, bold);
+                    case Sprite.Pixels p -> pixels(g, p, cellWidth, cellHeight);
                 }
             }
         } finally {
@@ -55,6 +56,23 @@ final class SpritePainter {
         int y = Math.round(s.y() * cellHeight - size / 2f);
         g.setColor(s.color());
         g.fillRect(x, y, size, size);
+    }
+
+    /** 도트 한 칸을 화면 픽셀 정수 크기의 정사각형으로 칠해 경계가 흐려지지 않게 한다. */
+    private static void pixels(Graphics2D g, Sprite.Pixels p, int cellWidth, int cellHeight) {
+        int size = Math.max(1, Math.round(p.pixel() * cellHeight));
+        int left = Math.round(p.x() * cellWidth);
+        int top = Math.round(p.y() * cellHeight);
+        PixelArt art = p.art();
+        for (int y = 0; y < art.height(); y++) {
+            for (int x = 0; x < art.width(); x++) {
+                Color color = art.colorAt(x, y);
+                if (color != null) {
+                    g.setColor(color);
+                    g.fillRect(left + x * size, top + y * size, size, size);
+                }
+            }
+        }
     }
 
     private static void rect(Graphics2D g, Sprite.Rect r, int cellWidth, int cellHeight) {

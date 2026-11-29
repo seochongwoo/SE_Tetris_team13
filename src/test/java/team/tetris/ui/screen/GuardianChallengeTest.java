@@ -63,7 +63,7 @@ class GuardianChallengeTest {
         GuardianScreen screen = intro();
         String text = router.render().text();
         assertTrue(text.contains("대성당 수호자 도전") && text.contains("제 1 관문") && text.contains("견습 수도사"), text);
-        assertTrue(text.contains("1초마다 입력 · 자주 실수"), text);
+        assertTrue(text.contains("· 1초마다 입력") && text.contains("· 자주 실수"), text);
         assertTrue(text.contains("Enter 도전 시작 · Esc 메뉴로"));
         assertEquals(0, screen.run().attempts());
         // 창 다섯 개: 지금 단계의 창은 깜빡인다.
@@ -245,6 +245,30 @@ class GuardianChallengeTest {
         session.handle(BattlePlayer.ONE, GameCommand.RESUME);
         session.handle(BattlePlayer.ONE, GameCommand.QUIT_GAME);
         assertFalse(session.addAttack(BattlePlayer.ONE, List.of(line)), "끝난 뒤에도");
+    }
+
+    @Test
+    void eachGuardianHasItsOwnSixteenPixelPortraitOnItsIntroduction() {
+        GuardianRun run = new GuardianRun();
+        java.util.Set<team.tetris.ui.render.PixelArt> seen = new java.util.HashSet<>();
+        for (GuardianStage stage : GuardianStage.ALL) {
+            router.showGuardianStage(run);
+            var portraits = router.render().sprites().stream()
+                    .filter(Sprite.Pixels.class::isInstance).map(s -> ((Sprite.Pixels) s).art()).toList();
+            assertEquals(1, portraits.size(), stage.name());
+            assertEquals(GuardianPortraits.of(stage.number()), portraits.get(0));
+            assertEquals(16, portraits.get(0).width());
+            assertEquals(16, portraits.get(0).height());
+            seen.add(portraits.get(0));
+            assertTrue(router.render().text().contains("· " + stage.traits().get(0)));
+            run.start();
+            run.win();
+        }
+        assertEquals(5, seen.size(), "다섯 모두 다른 그림");
+        router.showGuardianStage(run);
+        assertEquals(5, router.render().sprites().stream().filter(Sprite.Pixels.class::isInstance).count(),
+                "클리어 화면에는 이긴 수호자 다섯이 늘어선다");
+        assertEquals(GuardianPortraits.MONK, GuardianPortraits.of(6), "다섯보다 많으면 앞에서부터");
     }
 
     @Test

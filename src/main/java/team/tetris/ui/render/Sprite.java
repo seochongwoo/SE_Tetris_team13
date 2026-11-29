@@ -48,6 +48,16 @@ public sealed interface Sprite {
         }
     }
 
+    /**
+     * 도트 그림. (x, y)는 왼쪽 위 모서리, pixel은 도트 한 칸의 크기(행 높이 기준). 그림은 {@link PixelArt}가 정한다.
+     * 수호자 초상화에 쓴다.
+     */
+    record Pixels(PixelArt art, float x, float y, float pixel, float alpha) implements Sprite {
+        public Pixels {
+            Objects.requireNonNull(art, "art");
+        }
+    }
+
     /** 원 테두리. (x, y)는 중심, radius는 반지름(행 높이 기준). 폭탄 충격파에 쓴다. */
     record Ring(float x, float y, float radius, float thickness, Color color, float alpha) implements Sprite {
         public Ring {

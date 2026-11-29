@@ -59,7 +59,7 @@ public record GuardianStage(int number, String name, String shortName, String de
         String next = lookAhead ? "NEXT까지 읽음" : "지금 블록만 봄";
         String modeName = mode == GameMode.ITEM ? "아이템 대전" : "일반 대전";
         return skillNanos > 0
-                ? List.of(speed, mistakes, next, modeName, "심판의 종: " + skillNanos / 1_000_000_000L + "초마다 공격 1줄")
+                ? List.of(speed, mistakes, next, modeName, skillNanos / 1_000_000_000L + "초마다 심판의 종")
                 : List.of(speed, mistakes, next, modeName);
     }
 }

@@ -13,8 +13,9 @@ import team.tetris.ui.render.TextFrame;
 
 /**
  * 「대성당 수호자 도전」의 단계 소개와 클리어 화면. 위쪽에 수호자 수만큼 스테인드글라스 창을 그려 진행 상황을
- * 보여 준다: 이긴 수호자의 창은 빛나고, 지금 도전할 창은 깜빡이며, 남은 창은 어둡다. 모두 이기면 모든 창에 불이
- * 들어오고 빛 조각이 반짝인다.
+ * 보여 준다: 이긴 수호자의 창은 빛나고, 지금 도전할 창은 깜빡이며, 남은 창은 어둡다. 소개 화면은 왼쪽에 수호자의
+ * 도트 초상화({@link GuardianPortraits}), 오른쪽에 이름과 특징을 둔다. 모두 이기면 모든 창에 불이 들어오고 창
+ * 아래에 이긴 수호자들이 늘어서며 빛 조각이 반짝인다.
  *
  * <p>Enter로 대전을 시작하고(클리어 화면에서는 메뉴로), Esc로 메뉴로 돌아간다.
  */
@@ -85,24 +86,37 @@ public final class GuardianScreen implements Screen {
         return frame;
     }
 
+    /** 초상화 도트 한 칸의 크기(행 높이 기준): 16칸이 6행 남짓을 차지한다. */
+    static final float PORTRAIT_PIXEL = 0.4f;
+    static final int PORTRAIT_LEFT = 4;
+    static final float PORTRAIT_TOP = 11.3f;
+    /** 이름과 특징을 쓰기 시작하는 열 (초상화 오른쪽). */
+    static final int INFO_COL = 19;
+
     private void drawStage(TextFrame frame, GuardianStage stage) {
         var palette = router.palette();
-        frame.putCentered(12, "제 " + stage.number() + " 관문", palette.dimStyle());
-        frame.putCentered(13, stage.name(), palette.accentStyle());
-        frame.putCentered(15, stage.description(), palette.base());
+        frame.addSprite(new Sprite.Pixels(GuardianPortraits.of(stage.number()), PORTRAIT_LEFT, PORTRAIT_TOP,
+                PORTRAIT_PIXEL, 1f));
+        frame.put(INFO_COL, 11, "제 " + stage.number() + " 관문", palette.dimStyle());
+        frame.put(INFO_COL, 12, stage.name(), palette.accentStyle());
         List<String> traits = stage.traits();
-        frame.putCentered(17, String.join(" · ", traits.subList(0, 2)), palette.base());
-        frame.putCentered(18, String.join(" · ", traits.subList(2, 4)), palette.base());
-        if (traits.size() > 4) {
-            frame.putCentered(19, traits.get(4), palette.warningStyle());
+        for (int i = 0; i < traits.size(); i++) {
+            frame.put(INFO_COL, 14 + i, "· " + traits.get(i), i == 4 ? palette.warningStyle() : palette.base());
         }
+        frame.putCentered(19, stage.description(), palette.dimStyle());
     }
 
     private void drawClear(TextFrame frame) {
         var palette = router.palette();
-        frame.putCentered(13, "대성당을 지켜냈습니다!", palette.accentStyle());
-        frame.putCentered(15, "수호자 " + run.stages().size() + "명을 모두 이겼습니다", palette.base());
-        frame.putCentered(17, "총 진행 시간 " + clock(run.playNanos()) + " · 도전 " + run.attempts() + "회",
+        // 이긴 수호자들이 자기 창 아래에 늘어선다.
+        int left = windowsLeft();
+        for (GuardianStage stage : run.stages()) {
+            float center = left + (stage.number() - 1) * (WINDOW_WIDTH + WINDOW_GAP) + WINDOW_WIDTH / 2f;
+            frame.addSprite(new Sprite.Pixels(GuardianPortraits.of(stage.number()), center - 3.2f, 11.6f, 0.2f, 1f));
+        }
+        frame.putCentered(15, "대성당을 지켜냈습니다!", palette.accentStyle());
+        frame.putCentered(17, "수호자 " + run.stages().size() + "명을 모두 이겼습니다", palette.base());
+        frame.putCentered(19, "총 진행 시간 " + clock(run.playNanos()) + " · 도전 " + run.attempts() + "회",
                 palette.base());
         // 창 주위로 빛 조각이 반짝인다. 시간마다 위치가 바뀌는 결정적 무늬라 테스트에서도 같다.
         float t = clockNanos / 1e9f;
@@ -116,10 +130,14 @@ public final class GuardianScreen implements Screen {
     }
 
     /** 수호자마다 창 하나. 창 아래에 번호를 쓴다. */
+    private int windowsLeft() {
+        int count = run.stages().size();
+        return (TextFrame.COLUMNS - (count * WINDOW_WIDTH + (count - 1) * WINDOW_GAP)) / 2;
+    }
+
     private void drawWindows(TextFrame frame) {
         int count = run.stages().size();
-        int total = count * WINDOW_WIDTH + (count - 1) * WINDOW_GAP;
-        int left = (TextFrame.COLUMNS - total) / 2;
+        int left = windowsLeft();
         float pulse = 0.55f + 0.45f * (float) Math.sin(clockNanos / 1e9 * 5);
         for (int i = 0; i < count; i++) {
             int x = left + i * (WINDOW_WIDTH + WINDOW_GAP);
@@ -141,7 +159,7 @@ public final class GuardianScreen implements Screen {
                         WINDOW_HEIGHT + 0.6f, 0.12f, Color.WHITE, 0.5f));
             }
             var style = lit || current ? router.palette().accentStyle() : router.palette().dimStyle();
-            frame.put(x + WINDOW_WIDTH / 2 - 1, WINDOW_TOP + WINDOW_HEIGHT + 1, Integer.toString(i + 1), style);
+            frame.put(x + WINDOW_WIDTH / 2 - 1, WINDOW_TOP + WINDOW_HEIGHT, Integer.toString(i + 1), style);
         }
     }
 

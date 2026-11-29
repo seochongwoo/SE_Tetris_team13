@@ -42,7 +42,7 @@ class GuardianRunTest {
         assertEquals(List.of("1초마다 입력", "자주 실수", "지금 블록만 봄", "일반 대전"), GuardianStage.ALL.get(0).traits());
         assertEquals("가끔 실수", GuardianStage.ALL.get(2).traits().get(1));
         List<String> last = GuardianStage.ALL.get(4).traits();
-        assertEquals(List.of("0.5초마다 입력", "실수 없음", "NEXT까지 읽음", "아이템 대전", "심판의 종: 30초마다 공격 1줄"),
+        assertEquals(List.of("0.5초마다 입력", "실수 없음", "NEXT까지 읽음", "아이템 대전", "30초마다 심판의 종"),
                 last);
     }
 
