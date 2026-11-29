@@ -159,6 +159,20 @@ public final class ScreenRouter {
                 new MenuItem("뒤로", this::showMenu));
     }
 
+    /** 대전 시작 카운트다운 길이. 0이면 카운트다운 없이 바로 시작한다 (테스트). */
+    private long battleCountdownNanos = team.tetris.ui.effect.Countdown.DEFAULT_NANOS;
+
+    public long battleCountdownNanos() {
+        return battleCountdownNanos;
+    }
+
+    public void setBattleCountdownNanos(long nanos) {
+        if (nanos < 0) {
+            throw new IllegalArgumentException("Countdown must be non-negative");
+        }
+        battleCountdownNanos = nanos;
+    }
+
     /** 컴퓨터 대전의 모드 선택: 일반 / 아이템. 고른 뒤 내가 할 쪽(1P·2P)을 고른다. */
     public List<MenuItem> computerModeItems() {
         return List.of(

@@ -13,6 +13,10 @@ import team.tetris.application.debug.DebugSession;
 import team.tetris.application.StartedGame;
 import team.tetris.application.model.Settings;
 import team.tetris.ui.ScreenRouter;
+import team.tetris.ui.effect.BoardFrame;
+import team.tetris.ui.effect.BoardFrames;
+import team.tetris.ui.effect.BoardGeometry;
+import team.tetris.ui.effect.Effects;
 import team.tetris.ui.input.InputMapper;
 import team.tetris.ui.input.KeyNames;
 import team.tetris.ui.input.RepeatController;
@@ -59,6 +63,11 @@ public final class GameScreen implements Screen {
     private long gameOverNanos;
     private int pauseCursor;
     private boolean finished;
+    /** 화면 효과 (줄 삭제 파편, DOUBLE·TETRIS! 글자, 하드 드롭 잔상, 게임 오버 무너짐). 게임 진행과는 무관하다. */
+    private final Effects effects = new Effects(EFFECT_SEED);
+    static final long EFFECT_SEED = 13L;
+    static final BoardGeometry BOARD_GEOMETRY = BoardGeometry.of(TextRenderer.BOARD_LEFT, TextRenderer.BOARD_TOP,
+            10, 20);
 
     public GameScreen(ScreenRouter router, StartedGame started) {
         this(router, started, new RepeatController());
@@ -206,7 +215,11 @@ public final class GameScreen implements Screen {
                 animationInput.add(command);
                 continue;
             }
+            GameSnapshot beforeCommand = command == GameCommand.HARD_DROP ? session.snapshot() : null;
             session.handle(command);
+            if (beforeCommand != null) {
+                EffectEvents.hardDrop(effects, BOARD_GEOMETRY, beforeCommand, palette);
+            }
             GameStatus after = session.snapshot().status();
             if (before != after && (before == GameStatus.PAUSED || after == GameStatus.PAUSED)) {
                 // 일시정지 메뉴와 게임 사이에 이전 입력이 넘어가지 않도록 새로 눌러야 한다.
@@ -220,6 +233,11 @@ public final class GameScreen implements Screen {
         GameSnapshot now = session.snapshot();
         if (now.status() == GameStatus.RUNNING) {
             banner.advance(elapsedNanos);
+        }
+        if (now.status() != GameStatus.PAUSED) {
+            effects.watch(0, BOARD_GEOMETRY, BoardFrames.of(now, 0, now.status() == GameStatus.GAME_OVER
+                    ? BoardFrame.Outcome.LOST : BoardFrame.Outcome.PLAYING, EffectEvents.colors(palette)), null);
+            effects.update(elapsedNanos);
         }
         banner.observe(now.clearedLines(), now.level());
 
@@ -260,7 +278,15 @@ public final class GameScreen implements Screen {
             frame.shade();
             drawGameOver(frame, snapshot.score());
         }
+        if (snapshot.status() != GameStatus.PAUSED) {
+            effects.draw(frame);
+        }
         return frame;
+    }
+
+    /** 화면 효과 (테스트용). */
+    Effects effects() {
+        return effects;
     }
 
     private void drawPauseMenu(TextFrame frame) {
