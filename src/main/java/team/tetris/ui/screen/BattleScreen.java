@@ -18,6 +18,11 @@ import team.tetris.application.battle.ComputerPlayer;
 import team.tetris.application.battle.StartedBattle;
 import team.tetris.application.model.Settings;
 import team.tetris.ui.ScreenRouter;
+import team.tetris.ui.effect.BoardFrame;
+import team.tetris.ui.effect.BoardFrames;
+import team.tetris.ui.effect.BoardGeometry;
+import team.tetris.ui.effect.Countdown;
+import team.tetris.ui.effect.Effects;
 import team.tetris.ui.input.BattleKeys;
 import team.tetris.ui.input.InputMapper;
 import team.tetris.ui.input.KeyNames;
@@ -39,6 +44,8 @@ import team.tetris.ui.render.palette.ColorPalette;
  *       두 사람이 같이 쓰므로 메뉴에서 기권할 플레이어를 고르게 하고, 승패 없이 그만두는 항목도 둔다.</li>
  *   <li>결과가 나오면 승자를 보여 준 뒤 다시 대전 / 메뉴로 / 프로그램 종료를 고른다. 기록은 남기지 않는다
  *       (R3-12, R3-13, H3-14).</li>
+ *   <li>시작하면 3·2·1·GO 카운트다운 동안 두 보드를 멈춰 두 사람이 동시에 출발한다. 카운트다운 중 누른 키는
+ *       받지 않는다. 화면 효과({@link Effects})는 두 보드를 지켜보며 줄 삭제·공격·결과를 그린다.</li>
  *   <li>컴퓨터 대전(도전 과제 CH-1)이면 사람이 고른 쪽(1P 또는 2P)의 반대쪽을 {@link ComputerPlayer}가
  *       정해진 간격마다 키 하나씩 넣어 조작한다. 사람은 고른 쪽의 대전 키를 쓰고, 컴퓨터 쪽 키는 무시한다.
  *       기권 항목은 사람 하나만 둔다.</li>
@@ -115,6 +122,45 @@ public final class BattleScreen implements Screen {
         for (BattlePlayer player : BattlePlayer.values()) {
             animationInput.put(player, new ArrayDeque<>());
         }
+        this.countdown = new Countdown(router.battleCountdownNanos());
+    }
+
+    /** 시작 카운트다운. 끝나기 전에는 대전 시간이 흐르지 않는다. */
+    private final Countdown countdown;
+    /** 화면 효과. 게임 진행과는 무관하다. */
+    private final Effects effects = new Effects(GameScreen.EFFECT_SEED);
+
+    /** 시작 카운트다운이 진행 중인가. */
+    public boolean countingDown() {
+        return countdown.running();
+    }
+
+    /** 화면 효과 (테스트용). */
+    Effects effects() {
+        return effects;
+    }
+
+    private BoardGeometry geometryOf(BattlePlayer player) {
+        var engine = session.snapshot().of(player).engine();
+        return BattleRenderer.geometryOf(player, engine.board()[0].length, engine.board().length);
+    }
+
+    /** 두 보드의 상태를 효과에 알리고 시간을 흘린다. 정지 중에는 효과도 멈춘다. */
+    private void tickEffects(long elapsedNanos) {
+        BattleSnapshot now = session.snapshot();
+        if (now.status() == BattleStatus.PAUSED) {
+            return;
+        }
+        Optional<BattleResult> result = session.result();
+        for (BattlePlayer player : BattlePlayer.values()) {
+            BoardFrame.Outcome outcome = result.map(r -> r.end() == BattleEnd.ABORTED
+                    ? BoardFrame.Outcome.PLAYING : r.draw() ? BoardFrame.Outcome.DRAW
+                    : r.winner() == player ? BoardFrame.Outcome.WON : BoardFrame.Outcome.LOST)
+                    .orElse(BoardFrame.Outcome.PLAYING);
+            effects.watch(player.ordinal(), geometryOf(player), BoardFrames.of(now.of(player),
+                    now.pendingFor(player).size(), outcome, EffectEvents.colors(palette)), geometryOf(player.opponent()));
+        }
+        effects.update(elapsedNanos);
     }
 
     /** 이 화면이 진행 중인 대전 (테스트용). */
@@ -171,6 +217,9 @@ public final class BattleScreen implements Screen {
     }
 
     private void pressDuringPlay(String key) {
+        if (countdown.running()) {
+            return; // 카운트다운 중에는 두 사람 모두 기다린다.
+        }
         if (key.equals(keys.pauseKey()) || key.equals(keys.menuKey())) {
             if (repeats.press(key, clockNanos, false)) {
                 pending.add(new Input(BattlePlayer.ONE, GameCommand.PAUSE));
@@ -299,8 +348,15 @@ public final class BattleScreen implements Screen {
         clockNanos += elapsedNanos;
         if (session.result().isPresent()) {
             showResult(elapsedNanos);
+            tickEffects(elapsedNanos);
             return;
         }
+        if (countdown.running() && session.snapshot().status() == BattleStatus.RUNNING) {
+            countdown.advance(elapsedNanos);
+            tickEffects(elapsedNanos);
+            return;
+        }
+        countdown.advance(elapsedNanos); // 카운트다운 뒤의 GO! 글자를 흐리게 지운다.
         BattleSnapshot before = session.snapshot();
         if (before.status() == BattleStatus.RUNNING && before.timer() != null
                 && elapsedNanos >= before.timer().remainingNanos()) {
@@ -329,6 +385,7 @@ public final class BattleScreen implements Screen {
         if (session.result().isPresent()) {
             showResult(0);
         }
+        tickEffects(elapsedNanos);
     }
 
     /**
@@ -358,7 +415,12 @@ public final class BattleScreen implements Screen {
                 animationInput.get(input.player()).add(input.command());
                 continue;
             }
+            var beforeCommand = input.command() == GameCommand.HARD_DROP && before == BattleStatus.RUNNING
+                    ? session.snapshot().of(input.player()) : null;
             session.handle(input.player(), input.command());
+            if (beforeCommand != null) {
+                EffectEvents.hardDrop(effects, geometryOf(input.player()), beforeCommand, palette);
+            }
             BattleStatus after = session.snapshot().status();
             if (before != after && (before == BattleStatus.PAUSED || after == BattleStatus.PAUSED)) {
                 // 일시정지 메뉴와 게임 사이에 이전 입력이 넘어가지 않도록 새로 눌러야 한다.
@@ -405,6 +467,10 @@ public final class BattleScreen implements Screen {
         } else if (snapshot.status() == BattleStatus.PAUSED) {
             frame.shade();
             drawMenu(frame, "일시정지", null, pauseItems());
+        }
+        if (snapshot.status() != BattleStatus.PAUSED) {
+            effects.draw(frame);
+            countdown.draw(frame, BattleRenderer.COLUMNS / 2f, BattleRenderer.ROWS / 2f - 1);
         }
         return frame;
     }

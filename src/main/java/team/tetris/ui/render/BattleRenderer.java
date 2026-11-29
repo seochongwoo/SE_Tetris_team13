@@ -72,6 +72,17 @@ public final class BattleRenderer {
         return player == BattlePlayer.ONE ? ONE_LEFT : TWO_LEFT;
     }
 
+    /**
+     * player 보드가 화면의 어디에 있는지 (화면 효과용). 공격 줄이 도착하는 곳은 그 플레이어의 받을 줄 상자
+     * 가운데다. P2P 경기 화면도 같은 배치를 쓴다.
+     */
+    public static team.tetris.ui.effect.BoardGeometry geometryOf(BattlePlayer player, int boardWidth, int boardHeight) {
+        int left = leftOf(player);
+        float pendingX = left + BattleInfoPanel.INFO_OFFSET + (boardWidth + 2) / 2f;
+        float pendingY = BattleInfoPanel.PENDING_BOX_TOP + 1 + team.tetris.core.rule.AttackQueue.MAX_LINES / 2f;
+        return new team.tetris.ui.effect.BoardGeometry(left, BOARD_TOP, boardWidth, boardHeight, pendingX, pendingY);
+    }
+
     /** player 보드를 그리는 도구. 화면은 이것으로 보드 칸의 위치를 구한다. */
     public BoardPainter boardOf(BattlePlayer player) {
         return new BoardPainter(palette, leftOf(player), BOARD_TOP);

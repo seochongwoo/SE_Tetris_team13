@@ -119,8 +119,11 @@ public final class TestApplication implements ApplicationContext {
         return new StartedBattle(session, loaded);
     }
 
+    /** 대전 카운트다운은 끈다 (기존 테스트는 시작하자마자 조작한다). 카운트다운 테스트는 다시 켠다. */
     public ScreenRouter router() {
-        return new ScreenRouter(this, settings.loadOrDefault(), () -> exits++, next -> applied = next);
+        ScreenRouter router = new ScreenRouter(this, settings.loadOrDefault(), () -> exits++, next -> applied = next);
+        router.setBattleCountdownNanos(0);
+        return router;
     }
 
     public TestApplication withP2pLobbies(Supplier<team.tetris.application.network.P2pLobby> lobbies) {

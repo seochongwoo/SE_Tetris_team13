@@ -114,6 +114,46 @@ class TextFramePanelTest {
         assertFalse(panel.isTextInput());
     }
 
+    @Test
+    void effectSpritesAreDrawnOnTopAndTheShakeMovesTheWholePicture() {
+        TextFrame plain = TextFrame.blank(ColorPalette.standard().base());
+        plain.put(10, 10, "AB", ColorPalette.standard().base());
+        BufferedImage before = paint(plain);
+
+        TextFrame withEffects = TextFrame.blank(ColorPalette.standard().base());
+        withEffects.put(10, 10, "AB", ColorPalette.standard().base());
+        withEffects.addSprite(new Sprite.Square(5, 5, 1f, Color.RED, 1f));
+        withEffects.addSprite(new Sprite.Rect(20, 2, 4, 2, 0, Color.GREEN, 1f));
+        withEffects.addSprite(new Sprite.Rect(30, 2, 4, 3, 0.3f, Color.BLUE, 1f));
+        withEffects.addSprite(new Sprite.Ring(30, 15, 2, 0.3f, Color.ORANGE, 1f));
+        withEffects.addSprite(new Sprite.Text("TETRIS!", 22, 18, 2.5f, 10, Color.YELLOW, 1f));
+        withEffects.addSprite(new Sprite.Square(8, 8, 1f, Color.WHITE, 0f));
+        BufferedImage after = paint(withEffects);
+        int cellWidth = before.getWidth() / TextFrame.COLUMNS;
+        int cellHeight = before.getHeight() / TextFrame.ROWS;
+        assertEquals(Color.RED.getRGB(), after.getRGB(5 * cellWidth, 5 * cellHeight), "도트");
+        assertEquals(Color.GREEN.getRGB(), after.getRGB(22 * cellWidth, 3 * cellHeight), "채운 사각형");
+        assertEquals(Color.BLUE.getRGB(), after.getRGB(30 * cellWidth + 1, 2 * cellHeight + 1), "테두리");
+        assertEquals(before.getRGB(32 * cellWidth, 3 * cellHeight + cellHeight / 2),
+                after.getRGB(32 * cellWidth, 3 * cellHeight + cellHeight / 2), "테두리 안쪽은 그대로");
+        assertEquals(before.getRGB(8 * cellWidth, 8 * cellHeight), after.getRGB(8 * cellWidth, 8 * cellHeight),
+                "투명한 조각은 그리지 않는다");
+        Set<Integer> textColors = new HashSet<>();
+        for (int x = 17 * cellWidth; x < 27 * cellWidth; x++) {
+            textColors.add(after.getRGB(x, 18 * cellHeight));
+        }
+        assertTrue(textColors.contains(Color.YELLOW.getRGB()), "큰 글자");
+        assertTrue(after.getRGB(16 * cellWidth, 18 * cellHeight) == before.getRGB(16 * cellWidth, 18 * cellHeight),
+                "최대 폭(10칸)을 넘지 않는다");
+
+        TextFrame shaken = TextFrame.blank(ColorPalette.standard().base());
+        shaken.put(10, 10, "AB", ColorPalette.standard().base());
+        shaken.setShake(1f, 0f);
+        assertEquals(1f, shaken.shakeX());
+        assertEquals(0f, shaken.shakeY());
+        assertNotEquals(pixels(before), pixels(paint(shaken)), "한 칸 옆으로 옮겨 그린다");
+    }
+
     private static BufferedImage paint(TextFrame frame) {
         var panel = new TextFramePanel(ScreenSize.MEDIUM, frame);
         panel.setSize(panel.getPreferredSize());

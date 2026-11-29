@@ -13,7 +13,7 @@ final class BattleInfoPanel {
     private static final int SCORE_ROW = NEXT_TITLE_ROW + BoardPainter.NEXT_BOX_HEIGHT + 1;
     private static final int PENDING_TITLE_ROW = SCORE_ROW + 2;
     /** 받을 줄 상자: 안쪽 폭은 보드 칸 수(한 칸 = 한 글자), 안쪽 높이는 대기열 최대 줄 수. */
-    private static final int PENDING_BOX_TOP = PENDING_TITLE_ROW + 1;
+    static final int PENDING_BOX_TOP = PENDING_TITLE_ROW + 1;
     static final String PENDING_CELL = "█";
     static final String PENDING_EMPTY = "·";
 

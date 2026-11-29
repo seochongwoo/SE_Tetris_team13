@@ -125,6 +125,25 @@ class P2pMatchScreenTest {
         }
     }
 
+    @Test void myHardDropLeavesAStreakAndEffectsStopWhilePaused() {
+        var app = new TestApplication();
+        try (var pair = new P2pMatchTestSupport.Pair(Mode.NORMAL, null, null)) {
+            var screen = new P2pMatchScreen(app.router(), pair.server, pair.s);
+            screen.update(16_000_000L);
+            press(screen, app.settings().loadOrDefault().value().keyBindings().get(GameCommand.HARD_DROP));
+            assertTrue(screen.effects().active(), "하드 드롭 빛줄기");
+            assertTrue(screen.render().sprites().stream()
+                    .anyMatch(s -> s instanceof team.tetris.ui.render.Sprite.Rect r && r.height() > 10));
+            for (int i = 0; i < 70; i++) screen.update(16_000_000L);
+            assertFalse(screen.effects().active(), "잠시 뒤 사라진다");
+
+            press(screen, "ESCAPE");
+            screen.update(0);
+            assertTrue(pair.s.paused());
+            assertTrue(screen.render().sprites().isEmpty(), "정지 메뉴 위에는 그리지 않는다");
+        }
+    }
+
     private static void press(P2pMatchScreen screen, String key) {
         screen.onKeyPressed(key);
         screen.onKeyReleased(key);

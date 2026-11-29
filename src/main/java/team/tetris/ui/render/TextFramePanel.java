@@ -257,6 +257,8 @@ public final class TextFramePanel extends JComponent {
             Color base = current.styleAt(0, 0).background();
             g.setColor(base);
             g.fillRect(0, 0, getWidth(), getHeight());
+            // 화면 흔들림: 바탕을 칠한 뒤 그림 전체를 옮긴다 (가장자리에 빈틈이 보이지 않게).
+            g.translate(Math.round(current.shakeX() * cellWidth), Math.round(current.shakeY() * cellHeight));
             boolean pixelMenu = current.backdrop() != null
                     && current.backdrop().scene() == Backdrop.Scene.CATHEDRAL;
             if (pixelMenu) {
@@ -291,6 +293,7 @@ public final class TextFramePanel extends JComponent {
                     }
                 }
             }
+            SpritePainter.paint(g, current.sprites(), cellWidth, cellHeight, fontFor('A', true));
             current.painted();
         } finally {
             g.dispose();

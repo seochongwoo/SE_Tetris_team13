@@ -6,6 +6,9 @@ import team.tetris.application.battle.BattlePlayer;
 import java.util.List;
 import team.tetris.application.network.*;
 import team.tetris.ui.ScreenRouter;
+import team.tetris.ui.effect.BoardFrame;
+import team.tetris.ui.effect.BoardFrames;
+import team.tetris.ui.effect.Effects;
 import team.tetris.ui.input.*;
 import team.tetris.ui.render.*;
 
@@ -27,6 +30,8 @@ public final class P2pMatchScreen implements Screen {
     /** 일시정지 메뉴에서 고른 항목. 정지가 시작될 때마다 맨 위로 돌아간다. */
     private int pauseCursor;
     private boolean pausedBefore;
+    /** 화면 효과: 두 보드를 지켜보며 줄 삭제·공격·결과를 그린다. 상대 보드는 받은 상태만으로 판단한다. */
+    private final Effects effects = new Effects(GameScreen.EFFECT_SEED);
 
     static final String RESUME_ITEM = "재개";
     static final String FORFEIT_ITEM = "기권";
@@ -48,10 +53,53 @@ public final class P2pMatchScreen implements Screen {
             return;
         }
         keys.commandFor(key, status()).ifPresent(command -> {
-            if (repeats.press(key, now, InputMapper.isRepeatable(command))) match.handle(
+            if (repeats.press(key, now, InputMapper.isRepeatable(command))) apply(
                     command == GameCommand.QUIT_GAME && !match.paused() ? GameCommand.PAUSE : command);
         });
     }
+    /** 조작 하나를 경기에 넣는다. 하드 드롭이면 넣기 직전의 내 보드로 빛줄기를 띄운다. */
+    private void apply(GameCommand command) {
+        boolean drop = command == GameCommand.HARD_DROP && !match.paused() && match.result().isEmpty()
+                && match.failure().isEmpty();
+        var before = drop ? match.local() : null;
+        match.handle(command);
+        if (before != null) {
+            EffectEvents.hardDrop(effects, BattleRenderer.geometryOf(BattlePlayer.ONE, PlayerState.WIDTH,
+                    PlayerState.HEIGHT), before, router.palette());
+        }
+    }
+
+    /** 경기 결과로 본 보드 하나의 상태. mine이면 내 보드. */
+    private BoardFrame.Outcome outcome(boolean mine) {
+        if (match.result().isEmpty()) {
+            return BoardFrame.Outcome.PLAYING;
+        }
+        MatchMessage.Outcome outcome = match.result().orElseThrow().outcome();
+        if (outcome == MatchMessage.Outcome.DRAW) {
+            return BoardFrame.Outcome.DRAW;
+        }
+        boolean serverWon = outcome == MatchMessage.Outcome.SERVER_WINS;
+        boolean iWon = serverWon == (match.role() == MatchMessage.Role.SERVER);
+        return iWon == mine ? BoardFrame.Outcome.WON : BoardFrame.Outcome.LOST;
+    }
+
+    private void tickEffects(long elapsedNanos) {
+        if (match.paused() || match.failure().isPresent()) {
+            return;
+        }
+        var colors = EffectEvents.colors(router.palette());
+        var mine = BattleRenderer.geometryOf(BattlePlayer.ONE, PlayerState.WIDTH, PlayerState.HEIGHT);
+        var theirs = BattleRenderer.geometryOf(BattlePlayer.TWO, PlayerState.WIDTH, PlayerState.HEIGHT);
+        effects.watch(0, mine, BoardFrames.of(match.local(), outcome(true), colors), theirs);
+        match.remote().ifPresent(state -> effects.watch(1, theirs, BoardFrames.of(state, outcome(false), colors), mine));
+        effects.update(elapsedNanos);
+    }
+
+    /** 화면 효과 (테스트용). */
+    Effects effects() {
+        return effects;
+    }
+
     /** 일시정지 메뉴를 ↑↓·Enter로 고른다. 메뉴 키였으면 true. P(재개)와 Esc(기권) 바로 가기는 그대로 쓴다. */
     private boolean pauseMenuKey(String key) {
         List<String> items = pauseItems();
@@ -97,7 +145,8 @@ public final class P2pMatchScreen implements Screen {
             repeats.releaseAll();
             router.ignoreHeldKeys();
         }
-        for (String key : repeats.due(now)) keys.commandFor(key, status()).ifPresent(match::handle);
+        for (String key : repeats.due(now)) keys.commandFor(key, status()).ifPresent(this::apply);
+        tickEffects(elapsedNanos);
         if (finished && match.failure().isEmpty()) {
             resultElapsed = Math.min(2_000_000_000L, resultElapsed + Math.min(elapsedNanos, 2_000_000_000L));
             if (resultElapsed == 2_000_000_000L) {
@@ -140,6 +189,12 @@ public final class P2pMatchScreen implements Screen {
                 String scores = "나 " + match.local().score() + match.remote().map(r -> "  :  " + r.score() + " 상대").orElse("");
                 BattleOverlay.dialog(frame, palette, title, scores, List.of(), 0, "잠시 후 대기실로 돌아갑니다");
             }
+        }
+        if (match.failure().isEmpty() && !match.paused()) {
+            effects.draw(frame);
+        }
+        if (match.failure().isPresent() || match.result().isPresent()) {
+            return frame;
         } else if (match.paused()) {
             frame.shade();
             boolean mine = match.pauseOwner() == match.role();

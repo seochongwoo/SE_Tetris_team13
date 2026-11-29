@@ -34,6 +34,34 @@ public final class TextFrame {
     public void afterPaint(Runnable action) { afterPaint = Objects.requireNonNull(action); }
     public void painted() { afterPaint.run(); }
     private final List<Rectangle> plates = new ArrayList<>();
+    /** 격자 위에 그릴 효과 조각. 글자 격자와 따로 보관해 화면 글자 검사에는 섞이지 않는다. */
+    private final List<Sprite> sprites = new ArrayList<>();
+    /** 화면 흔들림: 그림 전체를 옮길 거리(칸 단위). */
+    private float shakeX;
+    private float shakeY;
+
+    /** 효과 조각 하나를 더한다. 나중에 더한 조각이 위에 그려진다. */
+    public void addSprite(Sprite sprite) {
+        sprites.add(Objects.requireNonNull(sprite, "sprite"));
+    }
+
+    public List<Sprite> sprites() {
+        return List.copyOf(sprites);
+    }
+
+    /** 화면 흔들림 거리(칸 단위, x는 열·y는 행). 0이면 흔들리지 않는다. */
+    public void setShake(float x, float y) {
+        shakeX = x;
+        shakeY = y;
+    }
+
+    public float shakeX() {
+        return shakeX;
+    }
+
+    public float shakeY() {
+        return shakeY;
+    }
 
     public TextFrame(int columns, int rows, TextStyle base) {
         if (columns <= 0 || rows <= 0) {
